@@ -1,5 +1,7 @@
 package fi.dy.masa.servux.dataproviders;
 
+import fi.dy.masa.servux.util.ClientProtocol;
+
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
@@ -209,7 +211,7 @@ public class StructureDataProvider extends DataProviderBase
 		if (!this.isEnabled()) { return; }
 		UUID uuid = player.getUUID();
 
-		if (tags == null || tags.getIntOrDefault("version", -1) < this.getProtocolVersion())
+		if (tags == null || tags.getIntOrDefault("version", -1) < ClientProtocol.versionFor(player, this.getProtocolVersion()))
 		{
 			Servux.LOGGER.warn("structure_bounding_boxes: Denying access for player {}, Insufficient Protocol Version; This Server Requires: Version {}", player.getName().tryCollapseToString(), this.getProtocolVersion());
 			player.sendSystemMessage(StringUtils.translate("servux.general.error.protocol_version_too_low", this.getName()));
@@ -239,11 +241,11 @@ public class StructureDataProvider extends DataProviderBase
 		Servux.debugLog("structure_bounding_boxes: sending Metadata to player {}", player.getName().tryCollapseToString());
 		if (player.connection != null)
 		{
-			HANDLER.sendPlayPayload(player, ServuxStructuresPacket.MetadataReply(nbt));
+			HANDLER.sendPlayPayload(player, ServuxStructuresPacket.MetadataReply(ClientProtocol.apply(player, nbt, this.getProtocolVersion())));
 		}
 		else
 		{
-			HANDLER.sendPlayPayload(player, ServuxStructuresPacket.MetadataReply(nbt));
+			HANDLER.sendPlayPayload(player, ServuxStructuresPacket.MetadataReply(ClientProtocol.apply(player, nbt, this.getProtocolVersion())));
 		}
 
 		this.initialSyncStructuresToPlayerWithinRange(player, this.getViewDistance(server.getPlayerList()) + 2, tickCounter);

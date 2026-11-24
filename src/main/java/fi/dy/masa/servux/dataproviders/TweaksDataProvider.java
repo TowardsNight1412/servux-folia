@@ -1,5 +1,7 @@
 package fi.dy.masa.servux.dataproviders;
 
+import fi.dy.masa.servux.util.ClientProtocol;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -181,7 +183,7 @@ public class TweaksDataProvider extends DataProviderBase
         if (!this.isEnabled()) { return; }
         UUID uuid = player.getUUID();
 
-        if (tags == null || tags.getIntOrDefault("version", -1) < this.getProtocolVersion())
+        if (tags == null || tags.getIntOrDefault("version", -1) < ClientProtocol.versionFor(player, this.getProtocolVersion()))
         {
             Servux.LOGGER.warn("tweaks_data: Denying access for player {}, Insufficient Protocol Version; This Server Requires: Version {}", player.getName().tryCollapseToString(), this.getProtocolVersion());
             player.sendSystemMessage(StringUtils.translate("servux.general.error.protocol_version_too_low", this.getName()));
@@ -222,11 +224,11 @@ public class TweaksDataProvider extends DataProviderBase
         // Sends Metadata handshake, it doesn't succeed the first time, so using networkHandler
         if (player.connection != null)
         {
-            HANDLER.sendPlayPayload(player, ServuxTweaksPacket.MetadataResponse(tags));
+            HANDLER.sendPlayPayload(player, ServuxTweaksPacket.MetadataResponse(ClientProtocol.apply(player, tags, this.getProtocolVersion())));
         }
         else
         {
-            HANDLER.sendPlayPayload(player, ServuxTweaksPacket.MetadataResponse(tags));
+            HANDLER.sendPlayPayload(player, ServuxTweaksPacket.MetadataResponse(ClientProtocol.apply(player, tags, this.getProtocolVersion())));
         }
     }
 

@@ -1,5 +1,7 @@
 package fi.dy.masa.servux.dataproviders;
 
+import fi.dy.masa.servux.util.ClientProtocol;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -112,7 +114,7 @@ public class EntitiesDataProvider extends DataProviderBase
 		}
 		UUID uuid = player.getUUID();
 
-		if (tags == null || tags.getIntOrDefault("version", -1) < this.getProtocolVersion())
+		if (tags == null || tags.getIntOrDefault("version", -1) < ClientProtocol.versionFor(player, this.getProtocolVersion()))
 		{
 			Servux.LOGGER.warn("entity_data: Denying access for player {}, Insufficient Protocol Version; This Server Requires: Version {}", player.getName().tryCollapseToString(), this.getProtocolVersion());
 			player.sendSystemMessage(StringUtils.translate("servux.general.error.protocol_version_too_low", this.getName()));
@@ -136,11 +138,11 @@ public class EntitiesDataProvider extends DataProviderBase
 		// Sends Metadata handshake, it doesn't succeed the first time, so using networkHandler
 		if (player.connection != null)
 		{
-			HANDLER.sendPlayPayload(player, ServuxEntitiesPacket.MetadataResponse(nbt));
+			HANDLER.sendPlayPayload(player, ServuxEntitiesPacket.MetadataResponse(ClientProtocol.apply(player, nbt, this.getProtocolVersion())));
 		}
 		else
 		{
-			HANDLER.sendPlayPayload(player, ServuxEntitiesPacket.MetadataResponse(nbt));
+			HANDLER.sendPlayPayload(player, ServuxEntitiesPacket.MetadataResponse(ClientProtocol.apply(player, nbt, this.getProtocolVersion())));
 		}
 	}
 

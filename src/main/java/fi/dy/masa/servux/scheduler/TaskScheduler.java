@@ -1,10 +1,14 @@
 package fi.dy.masa.servux.scheduler;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import com.google.common.collect.ImmutableList;
 
 import net.minecraft.util.profiling.ProfilerFiller;
+
+import fi.dy.masa.servux.Servux;
 
 public class TaskScheduler
 {
@@ -13,6 +17,25 @@ public class TaskScheduler
 
 	private final List<ITask> tasks = new ArrayList<>();
 	private final List<ITask> tasksToAdd = new ArrayList<>();
+	private final Map<ITask, Long> taskStartTimes = new IdentityHashMap<>();
+
+	private void logTaskStart(ITask task)
+	{
+		this.taskStartTimes.put(task, System.currentTimeMillis());
+		Servux.LOGGER.info("TaskScheduler: starting task '{}'", task.getDisplayName());
+	}
+
+	private void logTaskEnd(ITask task)
+	{
+		final Long start = this.taskStartTimes.remove(task);
+
+		if (start == null)
+		{
+			return;
+		}
+
+		Servux.LOGGER.info("TaskScheduler: task '{}' ended after {} ms", task.getDisplayName(), System.currentTimeMillis() - start);
+	}
 
 	public void scheduleTask(ITask task, int interval)
 	{
@@ -25,6 +48,7 @@ public class TaskScheduler
 			{
 				task.init();
 				this.tasks.add(task);
+				this.logTaskStart(task);
 			}
 			else
 			{
@@ -66,6 +90,7 @@ public class TaskScheduler
 							fi.dy.masa.servux.Servux.LOGGER.error("TaskScheduler: error stopping task", t);
 						}
 
+						this.logTaskEnd(task);
 						this.tasks.remove(i);
 						--i;
 					}
@@ -88,6 +113,7 @@ public class TaskScheduler
 			ITask task = this.tasksToAdd.get(i);
 			task.init();
 			this.tasks.add(task);
+			this.logTaskStart(task);
 		}
 
 		this.tasksToAdd.clear();
@@ -127,6 +153,7 @@ public class TaskScheduler
 		synchronized (this)
 		{
 			task.stop();
+			this.logTaskEnd(task);
 			return this.tasks.remove(task);
 		}
 	}
@@ -139,6 +166,7 @@ public class TaskScheduler
 			{
 				ITask task = this.tasks.get(i);
 				task.stop();
+				this.logTaskEnd(task);
 			}
 
 			this.tasks.clear();

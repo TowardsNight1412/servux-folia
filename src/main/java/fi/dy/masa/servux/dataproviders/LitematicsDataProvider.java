@@ -1,5 +1,7 @@
 package fi.dy.masa.servux.dataproviders;
 
+import fi.dy.masa.servux.util.ClientProtocol;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -182,7 +184,7 @@ public class LitematicsDataProvider extends DataProviderBase
 		if (!this.isEnabled()) { return; }
 		UUID uuid = player.getUUID();
 
-		if (tags == null || tags.getIntOrDefault("version", -1) < this.getProtocolVersion())
+		if (tags == null || tags.getIntOrDefault("version", -1) < ClientProtocol.versionFor(player, this.getProtocolVersion()))
 		{
 			Servux.LOGGER.warn("litematic_data: Denying access for player {}, Insufficient Protocol Version; This Server Requires: Version {}", player.getName().tryCollapseToString(), this.getProtocolVersion());
 			player.sendSystemMessage(StringUtils.translate("servux.general.error.protocol_version_too_low", this.getName()));
@@ -206,11 +208,11 @@ public class LitematicsDataProvider extends DataProviderBase
 		// Sends Metadata handshake, it doesn't succeed the first time, so using networkHandler
 		if (player.connection != null)
 		{
-			HANDLER.sendPlayPayload(player, ServuxLitematicaPacket.MetadataResponse(nbt));
+			HANDLER.sendPlayPayload(player, ServuxLitematicaPacket.MetadataResponse(ClientProtocol.apply(player, nbt, this.getProtocolVersion())));
 		}
 		else
 		{
-			HANDLER.sendPlayPayload(player, ServuxLitematicaPacket.MetadataResponse(nbt));
+			HANDLER.sendPlayPayload(player, ServuxLitematicaPacket.MetadataResponse(ClientProtocol.apply(player, nbt, this.getProtocolVersion())));
 		}
 	}
 

@@ -157,6 +157,15 @@ public abstract class TaskProcessChunkMultiPhase extends TaskProcessChunkBase
 
 	private void checkCommandFeedbackGameRuleState(MinecraftServer server)
 	{
+		// Folia has no server-level GameRules object; MinecraftServer#getGameRules() throws
+		// UnsupportedOperationException there. Skip the feedback probe entirely on Folia.
+		if (fi.dy.masa.servux.util.FoliaCompat.isFolia())
+		{
+			this.shouldEnableFeedback = false;
+			this.phase = TaskPhase.WAIT_FOR_CHUNKS;
+			return;
+		}
+
 		boolean value = server.getGameRules().get(GameRules.SEND_COMMAND_FEEDBACK);
 
 		if (value)
@@ -174,7 +183,7 @@ public abstract class TaskProcessChunkMultiPhase extends TaskProcessChunkBase
 
 	private void enableCommandFeedback(MinecraftServer server)
 	{
-		if (this.shouldEnableFeedback)
+		if (this.shouldEnableFeedback && !fi.dy.masa.servux.util.FoliaCompat.isFolia())
 		{
 			server.getGameRules().set(GameRules.SEND_COMMAND_FEEDBACK, Boolean.TRUE, server.overworld());
 		}

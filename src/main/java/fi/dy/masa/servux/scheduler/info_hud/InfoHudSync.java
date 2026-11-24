@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import fi.dy.masa.servux.dataproviders.LitematicsDataProvider;
+import fi.dy.masa.servux.plugin.ServuxPlugin;
 import fi.dy.masa.servux.scheduler.TaskContext;
+import fi.dy.masa.servux.util.FoliaCompat;
 import fi.dy.masa.servux.util.data.tag.CompoundData;
 import fi.dy.masa.servux.util.data.tag.ListData;
 
@@ -40,7 +42,16 @@ public class InfoHudSync
 
 	public void onTransmitInfo(TaskContext ctx)
 	{
-		ctx.server().execute(() -> this.transmitInfoInternal(ctx));
+		final Runnable task = () -> this.transmitInfoInternal(ctx);
+
+		if (FoliaCompat.isFolia())
+		{
+			FoliaCompat.runGlobal(ServuxPlugin.getInstance(), task);
+		}
+		else
+		{
+			ctx.server().execute(task);
+		}
 	}
 
 	private void transmitInfoInternal(TaskContext ctx)
@@ -66,7 +77,16 @@ public class InfoHudSync
 
 	public void onStop(TaskContext ctx)
 	{
-		ctx.server().execute(() -> this.onTaskCompleteInternal(ctx));
+		final Runnable task = () -> this.onTaskCompleteInternal(ctx);
+
+		if (FoliaCompat.isFolia())
+		{
+			FoliaCompat.runGlobal(ServuxPlugin.getInstance(), task);
+		}
+		else
+		{
+			ctx.server().execute(task);
+		}
 	}
 
 	private void onTaskCompleteInternal(TaskContext ctx)

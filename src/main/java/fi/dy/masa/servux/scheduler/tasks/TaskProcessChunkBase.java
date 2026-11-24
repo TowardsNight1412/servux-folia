@@ -10,8 +10,10 @@ import com.google.common.collect.ArrayListMultimap;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.level.ChunkPos;
 
+import fi.dy.masa.servux.plugin.ServuxPlugin;
 import fi.dy.masa.servux.scheduler.TaskContext;
 import fi.dy.masa.servux.schematic.selection.Box;
+import fi.dy.masa.servux.util.FoliaCompat;
 import fi.dy.masa.servux.util.position.IntBoundingBox;
 import fi.dy.masa.servux.util.position.LayerMode;
 import fi.dy.masa.servux.util.position.LayerRange;
@@ -38,7 +40,15 @@ public abstract class TaskProcessChunkBase extends TaskBase
 	@Override
 	public void stop()
 	{
-		this.context.server().execute(this::onStop);
+		// Folia has no server main thread; schedule on the global region instead.
+		if (FoliaCompat.isFolia())
+		{
+			FoliaCompat.runGlobal(ServuxPlugin.getInstance(), this::onStop);
+		}
+		else
+		{
+			this.context.server().execute(this::onStop);
+		}
 	}
 
 	protected void onStop()

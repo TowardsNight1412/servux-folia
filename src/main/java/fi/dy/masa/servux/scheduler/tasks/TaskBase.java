@@ -11,12 +11,14 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 
+import fi.dy.masa.servux.plugin.ServuxPlugin;
 import fi.dy.masa.servux.scheduler.ITask;
 import fi.dy.masa.servux.scheduler.ITaskCompletionListener;
 import fi.dy.masa.servux.scheduler.TaskContext;
 import fi.dy.masa.servux.scheduler.TaskTimer;
 import fi.dy.masa.servux.scheduler.info_hud.InfoHudSync;
 import fi.dy.masa.servux.scheduler.info_hud.InfoHudSyncChunks;
+import fi.dy.masa.servux.util.FoliaCompat;
 import fi.dy.masa.servux.util.MathUtils;
 import fi.dy.masa.servux.util.position.PositionUtils;
 
@@ -89,18 +91,27 @@ public abstract class TaskBase implements ITask
 	{
 		if (this.completionListener != null)
 		{
-			this.context.server()
-			            .execute(() ->
-			                     {
-									 if (this.finished)
-									 {
-										 this.completionListener.onTaskCompleted(this.context);
-									 }
-									 else
-									 {
-										 this.completionListener.onTaskAborted(this.context);
-									 }
-								 });
+			final Runnable callback = () ->
+			{
+				if (this.finished)
+				{
+					this.completionListener.onTaskCompleted(this.context);
+				}
+				else
+				{
+					this.completionListener.onTaskAborted(this.context);
+				}
+			};
+
+			// Folia has no server main thread; MinecraftServer#execute throws there.
+			if (FoliaCompat.isFolia())
+			{
+				FoliaCompat.runGlobal(ServuxPlugin.getInstance(), callback);
+			}
+			else
+			{
+				this.context.server().execute(callback);
+			}
 		}
 	}
 
