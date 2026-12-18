@@ -3,6 +3,7 @@ package fi.dy.masa.servux.plugin;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import com.mojang.authlib.GameProfile;
+import io.papermc.paper.event.connection.configuration.PlayerConnectionInitialConfigureEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -192,6 +193,14 @@ public final class ServuxBootstrap implements Listener
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
+    public void onConnectionConfigure(PlayerConnectionInitialConfigureEvent event)
+    {
+        // Fabric negotiates channels during the configuration phase; doing it here makes
+        // ClientPlayNetworking.canSend() true before the client's first play tick.
+        ServuxNet.sendConfigRegistration(event.getConnection(), this.plugin);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event)
     {
         if (!this.runtimeStarted)
@@ -222,11 +231,13 @@ public final class ServuxBootstrap implements Listener
         }
 
         // Fabric clients only send custom payloads to channels the server advertised.
-        // Announce in Fabric's NUL-separated format, then repeat once the client's play
-        // network addon is definitely installed.
-        ServuxNet.sendChannelRegistration(serverPlayer);
-        FoliaCompat.runForPlayerLater(this.plugin, serverPlayer,
-                () -> ServuxNet.sendChannelRegistration(serverPlayer), 40L);
+        // Repeat the advertisement over the first seconds: Litematica retries the metadata
+        // request only a few times and gives up if the channel is not marked sendable yet.
+        for (long delay : new long[] { 1L, 3L, 6L, 10L, 20L, 40L, 80L, 120L })
+        {
+            FoliaCompat.runForPlayerLater(this.plugin, serverPlayer,
+                    () -> ServuxNet.sendChannelRegistration(serverPlayer), delay);
+        }
 
         EasyPlaceSupport.attach(serverPlayer);
     }

@@ -66,7 +66,19 @@ public class PlacementHandler
 
     public static <T extends Comparable<T>> BlockState applyPlacementProtocolV3(BlockState state, UseContext context)
     {
-        int protocolValue = (int) (context.hitVec().x - (double) context.pos().getX()) - 2;
+        return applyPlacementProtocolV3(state, context, context.pos());
+    }
+
+    /**
+     * Decode V3 using the packet's clicked block position as the X base, while survival
+     * checks still use {@code context.pos()} (the actual placement target). The client
+     * encodes with the BlockHitResult block position it sends, which is not always the
+     * placed block when it clicks an adjacent block (e.g. EasyPlace click-adjacent or
+     * litematica-printer).
+     */
+    public static <T extends Comparable<T>> BlockState applyPlacementProtocolV3(BlockState state, UseContext context, BlockPos protocolPos)
+    {
+        int protocolValue = (int) (context.hitVec().x - (double) protocolPos.getX()) - 2;
         BlockState oldState = state;
         //System.out.printf("hit vec.x %s, pos.x: %s\n", context.getHitVec().getX(), context.getPos().getX());
         //System.out.printf("raw protocol value in: 0x%08X\n", protocolValue);

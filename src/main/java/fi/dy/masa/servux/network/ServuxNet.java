@@ -19,6 +19,7 @@ import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.event.player.PlayerUnregisterChannelEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
+import org.bukkit.plugin.messaging.PluginMessageRecipient;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 
 import net.minecraft.network.FriendlyByteBuf;
@@ -28,6 +29,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 import fi.dy.masa.servux.Servux;
+import fi.dy.masa.servux.dataproviders.DataProviderManager;
+import fi.dy.masa.servux.dataproviders.IDataProvider;
+import fi.dy.masa.servux.util.data.tag.CompoundData;
 import fi.dy.masa.servux.util.FoliaCompat;
 
 /**
@@ -50,6 +54,16 @@ public final class ServuxNet implements PluginMessageListener, Listener
     {
         plugin = owningPlugin;
         Bukkit.getPluginManager().registerEvents(LISTENER, owningPlugin);
+
+        // Fabric's configuration-phase channel registration (MC 26.2+).
+        for (String channel : new String[] { "c:version", "c:register", "minecraft:register" })
+        {
+            try
+            {
+                Bukkit.getMessenger().registerOutgoingPluginChannel(owningPlugin, channel);
+            }
+            catch (Throwable ignored) {}
+        }
     }
 
     public static void register(IPluginServerPlayHandler handler)
@@ -106,18 +120,88 @@ public final class ServuxNet implements PluginMessageListener, Listener
         final List<String> channels = new ArrayList<>(HANDLERS.keySet());
         Collections.sort(channels);
 
-        final byte[] body = String.join("\u0000", channels).getBytes(StandardCharsets.US_ASCII);
-
         try
         {
-            final Identifier registerChannel = Identifier.parse("minecraft:register");
-            player.connection.send(new ClientboundCustomPayloadPacket(new DiscardedPayload(registerChannel, body)));
+            // Fabric API 6.x (MC 26.2+) uses the new common register protocol:
+            //   c:version  -> varint array of supported common packet versions
+            //   c:register -> varint version, utf protocol ("play"), collection of Identifiers
+            sendPayload(player, "c:version", new FriendlyByteBuf(Unpooled.wrappedBuffer(buildVersionBody())));
+            sendPayload(player, "c:register", new FriendlyByteBuf(Unpooled.wrappedBuffer(buildRegisterBody("play", channels))));
+
+            // Legacy NUL-separated advertisement for older Fabric API versions.
+            final byte[] body = String.join("\u0000", channels).getBytes(StandardCharsets.US_ASCII);
+            sendPayload(player, "minecraft:register", new FriendlyByteBuf(Unpooled.wrappedBuffer(body)));
+
             Servux.debugLog("ServuxNet: advertised {} channels to {}", channels.size(), player.getName().getString());
         }
         catch (Throwable t)
         {
             Servux.LOGGER.warn("ServuxNet: failed to advertise channels to {}: {}", player.getName().getString(), t.toString());
         }
+    }
+
+    /**
+     * Send Fabric's configuration-phase negotiation (c:version then c:register) before the
+     * player enters play. The client stores these as pending play channels, so
+     * {@code ClientPlayNetworking.canSend()} is already true on its first play tick.
+     */
+    public static void sendConfigRegistration(PluginMessageRecipient connection, Plugin owningPlugin)
+    {
+        if (HANDLERS.isEmpty())
+        {
+            return;
+        }
+
+        final List<String> channels = new ArrayList<>(HANDLERS.keySet());
+        Collections.sort(channels);
+
+        try
+        {
+            connection.sendPluginMessage(owningPlugin, "c:version", buildVersionBody());
+            connection.sendPluginMessage(owningPlugin, "c:register", buildRegisterBody("configuration", channels));
+
+            // 6.3.x clients still use the legacy configuration registration.
+            final byte[] legacy = String.join("\u0000", channels).getBytes(StandardCharsets.US_ASCII);
+            connection.sendPluginMessage(owningPlugin, "minecraft:register", legacy);
+
+            Servux.debugLog("ServuxNet: sent configuration channel registration ({} channels)", channels.size());
+        }
+        catch (Throwable t)
+        {
+            Servux.debugLog("ServuxNet: configuration registration failed: {}", t.toString());
+        }
+    }
+
+    private static byte[] buildVersionBody()
+    {
+        final FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeVarIntArray(new int[] { 1 });
+        final byte[] bytes = new byte[buf.readableBytes()];
+        buf.readBytes(bytes);
+        return bytes;
+    }
+
+    private static byte[] buildRegisterBody(String protocol, List<String> channels)
+    {
+        final FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeVarInt(1);
+        buf.writeUtf(protocol);
+        buf.writeVarInt(channels.size());
+        for (String channel : channels)
+        {
+            buf.writeUtf(channel);
+        }
+        final byte[] bytes = new byte[buf.readableBytes()];
+        buf.readBytes(bytes);
+        return bytes;
+    }
+
+    private static void sendPayload(ServerPlayer player, String channel, FriendlyByteBuf buf)
+    {
+        final byte[] bytes = new byte[buf.readableBytes()];
+        buf.readBytes(bytes);
+        player.connection.send(new ClientboundCustomPayloadPacket(
+                new DiscardedPayload(Identifier.parse(channel), bytes)));
     }
 
     /**
@@ -211,6 +295,26 @@ public final class ServuxNet implements PluginMessageListener, Listener
     {
         CLIENT_CHANNELS.computeIfAbsent(event.getPlayer().getUniqueId(), k -> ConcurrentHashMap.newKeySet())
                        .add(event.getChannel());
+        Servux.debugLog("ServuxNet: client {} registered channel {}", event.getPlayer().getName(), event.getChannel());
+
+        // Some Fabric versions never send the metadata request even though the client
+        // registered the channel. Push the provider metadata proactively: Litematica then
+        // marks the server as Servux-capable on its own.
+        if (event.getChannel().startsWith("servux:") && event.getPlayer() instanceof CraftPlayer craftPlayer)
+        {
+            final ServerPlayer serverPlayer = craftPlayer.getHandle();
+            final CompoundData tags = new CompoundData();
+            tags.putInt("version", 999);
+            tags.putInt("max_receive_s2c", 2 * 1024 * 1024);
+
+            for (IDataProvider provider : DataProviderManager.INSTANCE.getAllProviders())
+            {
+                if (provider.isEnabled() && provider.getNetworkChannel().toString().equals(event.getChannel()))
+                {
+                    provider.register(serverPlayer, tags);
+                }
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

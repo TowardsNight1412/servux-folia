@@ -1,5 +1,33 @@
 # 更新记录
 
+## 2026-12-18
+
+### 修复：EasyPlace V3
+
+- **`BlockPlaceContext` 偏移**：不再用放置后重新计算的 `ctx.getClickedPos()` 解码；使用实际放置坐标做生存/校验，使用 packet 的 `clicked` 坐标做协议 X 基准
+- **实际状态比较**：直接读取世界中的 `placedState`，不再用原始 hit 重新计算 `stateOrig`
+- **相邻点击识别**：`intercept()` 同时检查 `clicked` 与其 `clicked.relative(side)` 的 X 偏移，支持 `EASY_PLACE_CLICK_ADJACENT` / `litematica-printer`
+- **Pending 并发**：单槽 `Pending` 改为按玩家 `ConcurrentLinkedDeque`，上限 32、3 秒 TTL；事件取消、退出、重新进服时清理
+- **命中高度**：重写 hit 时只把 X 放到块中心，Y/Z 钳制保留，避免楼梯/台阶强制底层
+- **`PlacementHandler` 重载**：新增 `applyPlacementProtocolV3(state, context, protocolPos)`，解码用 `protocolPos`，`canSurvive`/最终状态仍用 `context.pos()`
+- **漏斗方向**：相邻点击时以 packet 的 `clicked` 作为 X 基准，避免 `placed` 与 `clicked` X 轴相差 1 造成的 facing 解析错误
+
+### 构建
+
+- 26.3：`Servux-Folia26.3-EasyPlaceFix2.jar`
+
+---
+
+## 2026-12-03
+
+### 修复 / 兼容
+
+- Fabric API 6.x 频道注册：新增 `c:version` / `c:register` 与旧版 `minecraft:register` 兼容发送
+- Paper 配置阶段发送频道注册
+- 客户端注册 `servux:*` 后服务端主动推送 metadata，避免 Litematica 因未发出元数据请求而无法识别 Servux
+
+---
+
 ## 2026-11-24
 
 ### 新增

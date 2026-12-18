@@ -85,6 +85,20 @@ powershell -ExecutionPolicy Bypass -File tools/build-plugin.ps1 -Libs <libs目�
 
 ---
 
+## 最近更新（2026-12-18）
+
+### 修复：EasyPlace V3
+
+- **朝向/半砖错误**：解码改用 packet 的 `clicked` 坐标作为协议 X 基准，实际放置位置用于 `canSurvive` 与 `setBlock`
+- **相邻点击/漏斗方向**：同时识别 `clicked` 与 `clicked.relative(side)`，修复 `EASY_PLACE_CLICK_ADJACENT` 和 `litematica-printer` 下的漏斗、楼梯等方向错误
+- **实际世界状态**：直接读取 `player.level().getBlockState(placed)`，不再用放置后重新计算的 `stateOrig` 比较
+- **快速连续放置**：单槽 Pending 改为按玩家有界队列（32 条 / 3 秒 TTL），并在取消、退出、重进时清理
+- **命中高度**：重写 hit 时保留 Y/Z，只把 X 居中以通过原版校验
+
+> 26.3 对应包：`Servux-Folia26.3-EasyPlaceFix2.jar`。
+
+---
+
 ## 本次更新（2026-11-24）
 
 ### 新增
